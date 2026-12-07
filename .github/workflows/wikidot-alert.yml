@@ -1,7 +1,17 @@
 name: Wikidot new page alert
+run-name: ${{ inputs.scheduler_dispatch_id || 'Wikidot new page alert' }}
 
 on:
   workflow_dispatch:
+    inputs:
+      scheduler_dispatch_id:
+        description: Correlation ID from the Vocaro scheduler
+        required: false
+        type: string
+      new_links:
+        description: Exact song URL batch from the Vocaro scheduler
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -31,6 +41,7 @@ jobs:
           RSS_URL: "http://vocaro.wikidot.com/feed/pages/pagename/recently-translated-lyrics/category/_default/tags/%EB%85%B8%EB%9E%98/order/created_at+desc/limit/100/t/%EB%B3%B4%EC%B9%B4%EB%A1%9C+%EA%B0%80%EC%82%AC+%EC%9C%84%ED%82%A4+%EC%B5%9C%EA%B7%BC+%EA%B0%80%EC%82%AC"
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
 
+          VOCARO_NEW_LINKS: ${{ inputs.new_links }}
           STATE_FILE: "seen_pages.json"
           REQUEST_TIMEOUT: "60"
           DISPLAY_TIMEZONE: "Asia/Tokyo"

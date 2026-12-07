@@ -640,6 +640,42 @@ def trim_seen_links(seen_links, max_items=3000):
     return seen_links[-max_items:]
 
 
+def targeted_entries(links, seen_set):
+    if not isinstance(links, list) or not 1 <= len(links) <= 100 or any(
+        not isinstance(link, str) or not re.fullmatch(
+            r"https://vocaro\.wikidot\.com/[a-z0-9][a-z0-9-]*", link
+        )
+        for link in links
+    ):
+        raise ValueError("VOCARO_NEW_LINKS must contain 1–100 Wikidot song URLs")
+
+    wanted = [link for link in dict.fromkeys(links) if link not in seen_set]
+    if not wanted:
+        return []
+
+    try:
+        rss_by_link = {pick_entry_link(entry): entry for entry in fetch_feed().entries}
+    except requests.RequestException:
+        rss_by_link = {}
+
+    result = []
+    for link in wanted:
+        entry = rss_by_link.get(link)
+        if entry is None:
+            response = requests.get(link, timeout=REQUEST_TIMEOUT, allow_redirects=False)
+            if response.status_code != 200:
+                raise RuntimeError(f"Could not read Wikidot song: HTTP {response.status_code}")
+            soup = BeautifulSoup(response.content, "html.parser")
+            main = soup.select_one("#page-content")
+            heading = soup.select_one("#page-title") or soup.title
+            if main is None or heading is None:
+                raise RuntimeError("Wikidot song page omitted its title or content")
+            title = heading.get_text(" ", strip=True).removesuffix(" - 보카로 가사 위키")
+            entry = {"link": link, "title": title, "content": [{"value": str(main)}]}
+        result.append(normalize_entry(entry))
+    return result
+
+
 def main():
     print(f"[정보] RSS 확인: {RSS_URL}")
 
@@ -652,13 +688,15 @@ def main():
     seen_links = list(state["seen_links"])
     seen_set = set(seen_links)
 
-    feed = fetch_feed()
-
-    if len(feed.entries) == 0:
-        raise RuntimeError("RSS entries are empty")
-
-    entries = [normalize_entry(entry) for entry in feed.entries]
-    entries = [entry for entry in entries if entry["link"]]
+    requested_links = os.environ.get("VOCARO_NEW_LINKS", "").strip()
+    if requested_links:
+        entries = targeted_entries(json.loads(requested_links), seen_set)
+    else:
+        feed = fetch_feed()
+        if len(feed.entries) == 0:
+            raise RuntimeError("RSS entries are empty")
+        entries = [normalize_entry(entry) for entry in feed.entries]
+        entries = [entry for entry in entries if entry["link"]]
 
     print(f"[정보] link가 있는 RSS 항목 수: {len(entries)}")
 
